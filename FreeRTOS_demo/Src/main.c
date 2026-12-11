@@ -32,7 +32,6 @@ void MX_FREERTOS_Init(void);
   * @brief  The application entry point.
   * @retval int
   */
-
 static SemaphoreHandle_t mutex_1;
 static SemaphoreHandle_t mutex_2;
 static QueueHandle_t uart_queue;
@@ -61,25 +60,28 @@ void uart_task(void *parameters) {
         }
     }
 }
-int counter = 0;
+int countera = 0;
+int counterb = 0;
 void doTaskA(void *parameters) {
-
   // Loop forever
   while (1) {
+      if (xSemaphoreTake(mutex_1, 100) == pdTRUE) {
+        send_to_queue("Task A took mutex 1");
+        vTaskDelay(1 / portTICK_PERIOD_MS);
+        if (xSemaphoreTake(mutex_2, 100) == pdTRUE) {
+          send_to_queue("Task A took mutex 2");
+          vTaskDelay(1 / portTICK_PERIOD_MS);
+          send_to_queue("Task A doing some work");
+          countera++;
+          char buffer[50];
+          snprintf(buffer, sizeof(buffer), "Counter A value: %d", countera);
+          send_to_queue(buffer);
 
-    // // // Take mutex 1 (introduce wait to force deadlock)
-    xSemaphoreTake(mutex_1, portMAX_DELAY);
-    //  send_to_queue("Task A took mutex 1");
-     vTaskDelay(1 / portTICK_PERIOD_MS);
-    // xSemaphoreGive(mutex_1);
-     send_to_queue("Task A doing somework  ");
-     counter++;
-     char buffer[50];
-     snprintf(buffer, sizeof(buffer), "Counter value: %d", counter);
-     send_to_queue(buffer);
-    xSemaphoreGive(mutex_1);
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-
+          xSemaphoreGive(mutex_2);
+        }
+        xSemaphoreGive(mutex_1);
+      }
+        vTaskDelay(100 / portTICK_PERIOD_MS);
   }
 }
 
@@ -88,18 +90,24 @@ void doTaskB(void *parameters) {
 
   // Loop forever
   while (1) {
-    xSemaphoreTake(mutex_1, portMAX_DELAY);
-    //  send_to_queue("Task A took mutex 1");
-    vTaskDelay(1 / portTICK_PERIOD_MS);
-    // xSemaphoreGive(mutex_1);
-    send_to_queue("Task B doing somework  ");
-      counter++;
-      char buffer[50];
-      snprintf(buffer, sizeof(buffer), "Counter value: %d", counter);
-      send_to_queue(buffer);
-    xSemaphoreGive(mutex_1);
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
+    // example of livelock - both tasks keep taking and giving mutexes without making progress
+     if (xSemaphoreTake(mutex_2, 100) == pdTRUE) {
+      send_to_queue("Task B took mutex 2");
+      vTaskDelay(1 / portTICK_PERIOD_MS);
+      if (xSemaphoreTake(mutex_1, 100) == pdTRUE) {
+        send_to_queue("Task B took mutex 1");
+        vTaskDelay(1 / portTICK_PERIOD_MS);
+        send_to_queue("Task B doing somework  "); 
+        counterb++;
+        char buffer[50];
+        snprintf(buffer, sizeof(buffer), "Counter B value: %d", counterb);
+        send_to_queue(buffer);
 
+        xSemaphoreGive(mutex_1);
+      }
+      xSemaphoreGive(mutex_2);
+     }
+      vTaskDelay(100 / portTICK_PERIOD_MS);
   }
 }
 
